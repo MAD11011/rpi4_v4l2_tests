@@ -246,13 +246,13 @@ int main() {
         return -1;
     };
 
-    if(V4L2RequestBuffers(codec_sink_fd,false,V4L2_MEMORY_DMABUF,2) == false){
+    if(V4L2RequestBuffers(codec_sink_fd,false,V4L2_MEMORY_DMABUF,6) == false){
         CloseAllFds();
         return -1;
     };
 
 
-    if(V4L2RequestBuffers(codec_source_fd,true,V4L2_MEMORY_MMAP,2) == false){
+    if(V4L2RequestBuffers(codec_source_fd,true,V4L2_MEMORY_MMAP,6) == false){
         CloseAllFds();
         return -1;
     };
@@ -336,19 +336,35 @@ int main() {
         FILE *out = fopen("frame.raw.bin", "wb");
         fwrite(capture_ptr, dq_buf.bytesused, 1, out);
         fclose(out);
-
-
-        memset(&buffer, 0, sizeof(buffer));
-        buffer.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
-        buffer.memory = V4L2_MEMORY_DMABUF;
-        buffer.m.fd = exp.fd;
-        buffer.index = i;
-
-        if(xioctl(codec_sink_fd,VIDIOC_QBUF,&buffer) == -1){
-            perror(CODEC_SCALAR_SINK"::VIDIOC_QBUF");
+        type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        if(xioctl(codec_source_fd,VIDIOC_STREAMON,&type) == -1){
+            perror(CODEC_SCALAR_SOURCE"::VIDIOC_STREAMON");
             CloseAllFds();
             return -1;
         };
+
+        type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
+        if(xioctl(codec_sink_fd,VIDIOC_STREAMON,&type) == -1){
+            perror(CODEC_SCALAR_SINK"::VIDIOC_STREAMON");
+            CloseAllFds();
+            return -1;
+        };
+
+
+
+        for(int j=0;j<6;j++){
+            memset(&buffer, 0, sizeof(buffer));
+            buffer.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
+            buffer.memory = V4L2_MEMORY_DMABUF;
+            buffer.m.fd = exp.fd;
+            buffer.index = j;
+
+            if(xioctl(codec_sink_fd,VIDIOC_QBUF,&buffer) == -1){
+                perror(CODEC_SCALAR_SINK"::VIDIOC_QBUF");
+                CloseAllFds();
+                return -1;
+            };
+        }
 
     }
 
@@ -369,75 +385,65 @@ int main() {
         };
 
         v4l2_buffer buffer;
-
-        memset(&buffer, 0, sizeof(buffer));
-        buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-        buffer.memory = V4L2_MEMORY_MMAP;
-        buffer.index = i;
-
-        if(xioctl(codec_source_fd,VIDIOC_QBUF,&buffer) == -1){
-            perror(CODEC_SCALAR_SOURCE"::VIDIOC_QBUF");
-            CloseAllFds();
-            return -1;
-        };
-
-
-        type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
-        if(xioctl(codec_sink_fd,VIDIOC_STREAMON,&type) == -1){
-            perror(CODEC_SCALAR_SINK"::VIDIOC_STREAMON");
-            CloseAllFds();
-            return -1;
-        };
-
-        type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-        if(xioctl(codec_source_fd,VIDIOC_STREAMON,&type) == -1){
-            perror(CODEC_SCALAR_SOURCE"::VIDIOC_STREAMON");
-            CloseAllFds();
-            return -1;
-        };
-
         v4l2_buffer dq_buf = {0};
 
+        for(int j=0;j<6;j++){
 
-        memset(&dq_buf,0,sizeof(dq_buf));
+            memset(&buffer, 0, sizeof(buffer));
+            buffer.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            buffer.memory = V4L2_MEMORY_MMAP;
+            buffer.index = j;
 
-        dq_buf.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
-        dq_buf.memory = V4L2_MEMORY_DMABUF;
-        dq_buf.index = 0;
-
-        if(xioctl(codec_sink_fd,VIDIOC_DQBUF,&dq_buf) == -1){
-            perror(CODEC_SCALAR_SINK"::VIDIOC_DQBUF");
-            CloseAllFds();
-            return -1;
-        };
-        printf("CODEC SINK DEQUEUED bytesused %u\n",dq_buf.bytesused);
+            if(xioctl(codec_source_fd,VIDIOC_QBUF,&buffer) == -1){
+                perror(CODEC_SCALAR_SOURCE"::VIDIOC_QBUF");
+                CloseAllFds();
+                return -1;
+            };
 
 
-        memset(&dq_buf,0,sizeof(dq_buf));
+            memset(&dq_buf,0,sizeof(dq_buf));
 
-        dq_buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-        dq_buf.memory = V4L2_MEMORY_MMAP;
-        dq_buf.index = 0;
+            dq_buf.type = V4L2_BUF_TYPE_VIDEO_OUTPUT;
+            dq_buf.memory = V4L2_MEMORY_DMABUF;
+            dq_buf.index = j;
 
-        if(xioctl(codec_source_fd,VIDIOC_DQBUF,&dq_buf) == -1){
-            perror(CODEC_SCALAR_SOURCE"::VIDIOC_DQBUF");
-            CloseAllFds();
-            return -1;
-        };
-
-        printf("CODEC SOURCE DEQUEUED bytesused %u\n",dq_buf.bytesused);
+            if(xioctl(codec_sink_fd,VIDIOC_DQBUF,&dq_buf) == -1){
+                perror(CODEC_SCALAR_SINK"::VIDIOC_DQBUF");
+                CloseAllFds();
+                return -1;
+            };
+            printf("CODEC SINK DEQUEUED bytesused %u\n",dq_buf.bytesused);
 
 
 
 
-        void *capture_ptr = mmap(NULL, dq_buf.length,
-                                 PROT_READ | PROT_WRITE, MAP_SHARED,
-                                 codec_source_fd, dq_buf.m.offset);
+
+            memset(&dq_buf,0,sizeof(dq_buf));
+
+            dq_buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            dq_buf.memory = V4L2_MEMORY_MMAP;
+            dq_buf.index = j;
+
+            if(xioctl(codec_source_fd,VIDIOC_DQBUF,&dq_buf) == -1){
+                perror(CODEC_SCALAR_SOURCE"::VIDIOC_DQBUF");
+                CloseAllFds();
+                return -1;
+            };
+
+            printf("CODEC SOURCE DEQUEUED bytesused %u\n",dq_buf.bytesused);
 
 
-        FILE* out = fopen("frame.rgb565.bin", "wb");
-        fwrite(capture_ptr, dq_buf.bytesused, 1, out);
-        fclose(out);
+
+
+            void *capture_ptr = mmap(NULL, dq_buf.length,
+                                     PROT_READ | PROT_WRITE, MAP_SHARED,
+                                     codec_source_fd, dq_buf.m.offset);
+
+
+            FILE* out = fopen("frame.rgb565.bin", "wb");
+            fwrite(capture_ptr, dq_buf.bytesused, 1, out);
+            fclose(out);
+        }
 
 
 
@@ -501,25 +507,6 @@ int main() {
 
     memset(&dq_buf,0,sizeof(dq_buf));
 
-    dq_buf.type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
-    dq_buf.memory = V4L2_MEMORY_DMABUF;
-    dq_buf.index = 0;
-    dq_buf.length = 1;
-    dq_buf.m.planes = dq_planes;
-
-
-    if(xioctl(jpeg_fd,VIDIOC_DQBUF,&dq_buf) == -1){
-        perror(JPEG_SINK"::VIDIOC_DQBUF");
-        CloseAllFds();
-        return -1;
-    };
-    printf("JPEG SINK DEQUEUED\n");
-
-
-    memset(dq_planes,0,sizeof(dq_planes));
-
-    memset(&dq_buf,0,sizeof(dq_buf));
-
     dq_buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
     dq_buf.memory = V4L2_MEMORY_DMABUF;
     dq_buf.index = 0;
@@ -550,15 +537,32 @@ int main() {
         return -1;
     };
 
-    capture_ptr = mmap(NULL, dq_buf.m.planes[0].length,
+    void* capture_ptr = mmap(NULL, dq_buf.m.planes[0].length,
                              PROT_READ | PROT_WRITE, MAP_SHARED,
                              jpeg_fd, dq_buf.m.planes[0].m.mem_offset);
 
 
-    out = fopen("frame.jpeg", "wb");
+    FILE* out = fopen("frame.jpeg", "wb");
     fwrite(capture_ptr, dq_buf.m.planes[0].bytesused, 1, out);
     fclose(out);
 
+    memset(dq_planes,0,sizeof(dq_planes));
+
+    memset(&dq_buf,0,sizeof(dq_buf));
+
+    dq_buf.type = V4L2_BUF_TYPE_VIDEO_OUTPUT_MPLANE;
+    dq_buf.memory = V4L2_MEMORY_DMABUF;
+    dq_buf.index = 0;
+    dq_buf.length = 1;
+    dq_buf.m.planes = dq_planes;
+
+
+    if(xioctl(jpeg_fd,VIDIOC_DQBUF,&dq_buf) == -1){
+        perror(JPEG_SINK"::VIDIOC_DQBUF");
+        CloseAllFds();
+        return -1;
+    };
+    printf("JPEG SINK DEQUEUED\n");
 
     }
 
