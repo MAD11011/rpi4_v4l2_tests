@@ -7,7 +7,7 @@ project(
 
 add_executable(v4l2pi src/main.cpp)
 
-target_link_libraries(v4l2pi PRIVATE v4l2 mediactl)
+target_link_libraries(v4l2pi PRIVATE v4l2 )
 
 
 
